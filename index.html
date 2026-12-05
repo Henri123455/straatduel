@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drerrie Shooter</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d0f14; overflow: hidden; font-family: system-ui, sans-serif; }
+    #unity-canvas { width: 100%; height: 100%; display: block; background: #0d0f14; }
+    #loader { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; gap: 18px; }
+    #loader h1 { margin: 0; font-size: 48px; color: #ffb020; letter-spacing: 2px; }
+    #bar { width: 320px; height: 10px; background: #252a36; border-radius: 6px; overflow: hidden; }
+    #fill { height: 100%; width: 0; background: #ffb020; transition: width .2s; }
+    #tip { color: #9aa3b5; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loader"><h1>DRERRIE SHOOTER</h1><div id="bar"><div id="fill"></div></div><div id="tip">Laden... (de eerste keer duurt dit even)</div></div>
+  <script src="Build/BuildWeb.loader.js"></script>
+  <script>
+    const canvas = document.querySelector('#unity-canvas');
+    createUnityInstance(canvas, {
+      dataUrl: 'Build/BuildWeb.data.unityweb',
+      frameworkUrl: 'Build/BuildWeb.framework.js.unityweb',
+      codeUrl: 'Build/BuildWeb.wasm.unityweb',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: 'Henri', productName: 'Straatduel', productVersion: '1.0',
+      devicePixelRatio: 1, // render at normal pixels (high-DPI screens would otherwise cost 2x-4x)
+    }, p => { document.querySelector('#fill').style.width = (p * 100) + '%'; })
+    .then(inst => {
+      document.querySelector('#loader').remove(); canvas.focus();
+      // Ctrl+V: hand the pasted text (join code) to the game
+      document.addEventListener('paste', e => {
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        if (t) inst.SendMessage('Net', 'OnWebPaste', t);
+      });
+    })
+    .catch(m => alert(m));
+    canvas.addEventListener('click', () => canvas.focus());
+  </script>
+</body>
+</html>
