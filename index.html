@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drerrie Shooter</title>
+  <meta name="theme-color" content="#07090d">
+  <link rel="preload" href="start/bg.webp" as="image" type="image/webp">
+  <style>
+    /* same look as the in-game loading screen (Game/LoadScreen.cs): map photo, scrims, brand top-left,
+       big title bottom-left with accent tag, thin full-width bar, TIP strip */
+    @font-face { font-family: Inter; src: url(start/Inter-SemiBold.woff2) format('woff2'), url(start/Inter-SemiBold.ttf) format('truetype'); font-weight: 600 900; font-display: swap; }
+    @font-face { font-family: Inter; src: url(start/Inter-Regular.woff2) format('woff2'), url(start/Inter-Regular.ttf) format('truetype'); font-weight: 400; font-display: swap; }
+    :root { --scrim: #07090d; --ink: #f4f5f7; --brand: #ff8a1f; --accent: #ffb82e; --m: clamp(24px, 5vw, 96px); }
+    html, body { margin: 0; height: 100%; background: var(--scrim); overflow: hidden; font-family: Inter, system-ui, "Segoe UI", sans-serif; }
+    #unity-canvas { width: 100%; height: 100%; display: block; background: var(--scrim); }
+
+    #loader { position: fixed; inset: 0; z-index: 5; color: var(--ink); background: var(--scrim); overflow: hidden; transition: opacity .6s ease; }
+    #loader.gone { opacity: 0; pointer-events: none; }
+    /* map photo with a slow push-in */
+    #photo { position: absolute; inset: -2%; background: url(start/bg.webp) center / cover no-repeat; opacity: 0;
+      transform: scale(1.03); animation: push 22s cubic-bezier(.25,.1,.25,1) forwards; transition: opacity 1.1s ease; }
+    #photo.on { opacity: 1; }
+    @keyframes push { to { transform: scale(1.11) translate(-0.6%, 0.4%); } }
+    /* scrims: bottom for the text, left for the title, light top; plus a soft vignette */
+    .scrim { position: absolute; inset: 0; pointer-events: none; }
+    #s1 { background: linear-gradient(to bottom, transparent 38%, rgba(7,9,13,.55) 62%, rgba(7,9,13,.94) 100%); }
+    #s2 { display: none; }
+    #s3 { background: linear-gradient(to bottom, rgba(7,9,13,.62), transparent 180px); }
+    #s4 { background: radial-gradient(120% 90% at 50% 45%, rgba(7,9,13,.35), transparent 45%, rgba(0,0,0,.6) 100%); }
+    /* light film grain so the photo doesn't look flat when scaled up */
+    #grain { position: absolute; inset: -50%; opacity: .06; pointer-events: none; animation: grain 1s steps(4) infinite;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+    @keyframes grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -2%); } }
+
+    .in { opacity: 0; transform: translateY(14px); animation: rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
+    @keyframes rise { to { opacity: 1; transform: none; } }
+
+    /* big centred logo */
+    #logo { position: absolute; left: 0; right: 0; top: 0; bottom: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; user-select: none; padding: 0 var(--m); }
+    #logo .d { font-size: clamp(64px, 13vw, 200px); font-weight: 800; line-height: .92; letter-spacing: -.01em; color: var(--brand);
+      text-shadow: 0 4px 0 #7a3a06, 0 10px 50px rgba(0,0,0,.55), 0 0 60px rgba(255,138,31,.25); }
+    #logo .s { margin-top: clamp(8px, 1.4vw, 18px); font-size: clamp(22px, 3.6vw, 54px); font-weight: 800; letter-spacing: .5em; padding-left: .5em;
+      color: var(--ink); text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+    #logo .line { width: clamp(80px, 12vw, 180px); height: 4px; margin-top: clamp(12px, 1.8vw, 22px); background: var(--accent); box-shadow: 0 0 16px rgba(255,184,46,.6); }
+    #prog { position: absolute; left: var(--m); right: var(--m); bottom: 150px; }
+    #bar { position: relative; height: 4px; background: rgba(255,255,255,.16); }
+    #fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--ink); transition: width .3s ease; overflow: hidden; }
+    #fill::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40px; background: rgba(255,255,255,.55);
+      animation: sweep 2.3s linear infinite; }
+    @keyframes sweep { from { left: -40px; } to { left: 100%; } }
+    #head { position: absolute; top: -3px; width: 3px; height: 10px; background: var(--accent); left: 0; transition: left .3s ease;
+      box-shadow: 0 0 12px var(--accent); }
+    #row { display: flex; justify-content: space-between; margin-top: 12px; font-size: 17px; font-weight: 600; color: rgba(244,245,247,.62); letter-spacing: .02em; }
+    #pct, #status { font-variant-numeric: tabular-nums; }
+    #again { font: inherit; color: var(--scrim); background: var(--accent); border: 0; padding: 4px 14px; cursor: pointer; }
+
+    #tipbar { position: absolute; left: var(--m); right: var(--m); bottom: 48px; height: 48px; display: flex; align-items: center; gap: 18px; }
+    #tipbar .t { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 1px; }
+    #tipbar .sep { width: 1px; height: 20px; background: rgba(255,255,255,.28); }
+    #tip { font-size: 20px; font-weight: 400; color: rgba(244,245,247,.9); transition: opacity .3s, transform .3s; }
+    #tip.hide { opacity: 0; transform: translateY(6px); }
+    kbd { display: inline-block; min-width: 14px; padding: 1px 8px; margin: 0 1px; border-radius: 5px; font: 700 15px Inter, system-ui, sans-serif;
+      color: #fff; background: rgba(255,255,255,.12); box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.2); vertical-align: 1px; }
+
+    @media (max-width: 700px) { #tip { font-size: 16px; } #row { font-size: 14px; } #prog { bottom: 130px; } }
+    @media (max-height: 560px) { #prog { bottom: 110px; } #tipbar { bottom: 30px; } }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loader">
+    <div id="photo"></div>
+    <div class="scrim" id="s1"></div><div class="scrim" id="s2"></div><div class="scrim" id="s3"></div><div class="scrim" id="s4"></div>
+    <div id="grain"></div>
+    <div id="logo"><div class="d in">DRERRIE</div><div class="s in" style="animation-delay:.15s">SHOOTER</div><div class="line in" style="animation-delay:.3s"></div></div>
+    <div id="prog" class="in" style="animation-delay:.35s">
+      <div id="bar"><div id="fill"></div><div id="head"></div></div>
+      <div id="row"><span id="status">LADEN</span><span id="pct">0%</span></div>
+    </div>
+    <div id="tipbar" class="in" style="animation-delay:.45s"><span class="t">TIP</span><span class="sep"></span><span id="tip"></span></div>
+  </div>
+  <script>
+    // The browser sometimes refuses to lock the mouse (clicking right after Esc, window not in front). Harmless: the next click
+    // works again. Without this Unity shows an alert as if the game crashed. Must stay above the game loader.
+    addEventListener('unhandledrejection', e => {
+      const r = e.reason || {}, t = (r.name || '') + ' ' + (r.message || r);
+      if (/pointer ?lock|exited the lock|WrongDocumentError/i.test(t)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+  </script>
+  <script>
+    const canvas = document.querySelector('#unity-canvas');
+    const $ = s => document.querySelector(s);
+    // photo fades in once it's there (no white flash, no half-loaded picture)
+    const img = new Image(); img.onload = () => $('#photo').classList.add('on'); img.src = 'start/bg.webp';
+    const tips = [
+      'Pak je mes met <kbd>V</kbd> en sluip dichtbij. Eén steek doet 100 schade.',
+      'Drink een mini met <kbd>Q</kbd> voor +25 schild.',
+      'Houd <kbd>B</kbd> ingedrukt voor je danswiel.',
+      'Trap een deur in met <kbd>F</kbd>. Dat maakt wel lawaai!',
+      'Spring met <kbd>Spatie</kbd> door een open raam om iemand te verrassen.',
+      'Speel met vrienden: deel je partycode in de lobby.',
+      'Elke maandag staan er nieuwe items in de winkel.',
+      'Hapert het? Kies Snel of Super snel bij Instellingen.',
+      'Hoe beter je speelt in Ranked, hoe sneller je stijgt.',
+    ];
+    let ti = Math.floor(Math.random() * tips.length);
+    const tip = $('#tip'); tip.innerHTML = tips[ti];
+    const tipTimer = setInterval(() => { tip.classList.add('hide'); setTimeout(() => { tip.innerHTML = tips[++ti % tips.length]; tip.classList.remove('hide'); }, 300); }, 5000);
+    let dots = 0, phase = 'LADEN', done = false;
+    const showPhase = () => { $('#status').textContent = phase + '.'.repeat(dots); };
+    const dotTimer = setInterval(() => { dots = (dots + 1) % 4; showPhase(); }, 330);
+    let shown = 0;
+    const setProg = v => { if (v < shown) return; shown = v; $('#fill').style.width = v + '%'; $('#head').style.left = 'calc(' + v + '% - 3px)'; $('#pct').textContent = Math.round(v) + '%'; };
+    const mem = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch { return false; } } };
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // ---------- getting the game ----------
+    // PACK (filled in by Tools/web-pack.js) = brotli files with the hash of their contents in the name. A worker downloads them
+    // (goes on where it stopped when the wifi drops), unpacks them, and keeps them per MB in the browser: also after closing the
+    // page halfway nothing is downloaded twice, and the next visit downloads nothing. The wasm is compiled while it comes in.
+    // No PACK, or trouble with it: Unity's own files (?v= stamp keeps them a matching set).
+    const STAMP = '20261225230155';
+    const PACK = {"decoder":"start/br.wasm?h=3c797ebcc594","files":[{"id":"loader","url":"Build/sd-loader-4441572f2e30.unityweb","size":14982,"raw":48779,"sha":"4441572f2e302c4ee55f9a106d03178cb01b3914b3602eedbec71211b57dc374"},{"id":"framework","url":"Build/sd-framework-431ff65d4ec4.unityweb","size":70652,"raw":347730,"sha":"431ff65d4ec421fe6641ded7a84a8917b153f0136f6b93a6afc89bfb1f7776c6"},{"id":"data","url":"Build/sd-data-79fcad405fad.unityweb","size":3351009,"raw":11114944,"sha":"79fcad405fad11c43b0f221249209146f611759d709a6426050a45ed30e8ff0c"},{"id":"wasm","url":"Build/sd-wasm-635eff2845e9.unityweb","size":8043253,"raw":39456457,"sha":"635eff2845e9f9109c9b80c0b4f9815f0075a30a693711229fbac9fd49a6d9a2"}]};
+
+    // runs in a worker (no access to the variables of this page)
+    function dlWorker() {
+      const PART = 1 << 20, CACHE = 'drerrie-game';
+      let br = null, cache = null;
+      const post = (m, t) => self.postMessage(m, t || []);
+      let wake = () => {};
+      self.addEventListener('online', () => wake());
+      const pause = ms => new Promise(r => { const t = setTimeout(r, ms); const w = wake; wake = () => { clearTimeout(t); r(); w(); }; });
+
+      // reads url from byte `from` until `size` bytes are there; keeps trying. take(bytes) gets every piece.
+      async function net(url, size, have, take) {
+        let tries = 0;
+        while (have() < size) {
+          const ac = new AbortController(), from = have();
+          let timer;
+          const alive = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), 20000); };
+          try {
+            alive();
+            const r = await fetch(url, { cache: cache ? 'no-store' : 'default', signal: ac.signal, headers: from ? { Range: 'bytes=' + from + '-' } : {} });
+            if (r.status === 404 || r.status === 410) { post({ type: 'gone' }); return false; }
+            // a login page of the school wifi also answers "200 OK": that is not our file
+            if (!r.ok || /text\/html/i.test(r.headers.get('Content-Type') || '')) throw new Error('status ' + r.status);
+            let skip = r.status === 206 ? 0 : from; // the server ignored the range: skip what we have
+            if (r.status === 206) { const m = /bytes (\d+)-/.exec(r.headers.get('Content-Range') || ''); if (m && +m[1] !== from) throw new Error('range'); }
+            const rd = r.body.getReader();
+            while (have() < size) {
+              alive();
+              const { done, value } = await rd.read();
+              if (done) break;
+              let v = value;
+              if (skip) { const k = Math.min(skip, v.length); skip -= k; v = v.subarray(k); }
+              if (!v.length) continue;
+              if (tries) { tries = 0; post({ type: 'net', ok: true }); }
+              take(v.subarray(0, Math.min(v.length, size - have())));
+            }
+          } catch (e) { }
+          clearTimeout(timer); ac.abort();
+          if (have() < size) { tries++; if (tries > 1) post({ type: 'net', ok: false }); await pause(Math.min(8000, 400 * 2 ** tries)); }
+        }
+        return true;
+      }
+
+      async function decoder(url) {
+        let r = cache && await cache.match(url).catch(() => null), b;
+        if (r) b = await r.arrayBuffer();
+        for (let t = 0, bad = 0; !b; t++) {
+          let whole = false;
+          try {
+            r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+            if (r.status === 404) { post({ type: 'gone' }); return new Promise(() => {}); }
+            if (!r.ok || /text\/html/i.test(r.headers.get('Content-Type') || '')) throw 0;
+            b = await r.arrayBuffer(); whole = true;
+            await WebAssembly.compile(b); // whole and unharmed?
+            if (cache) cache.put(url, new Response(b.slice(0))).catch(() => {});
+          } catch (e) { b = null; if (whole && ++bad > 3) throw new Error('decoder'); await pause(Math.min(8000, 400 * 2 ** t)); }
+        }
+        return (await WebAssembly.instantiate(b)).instance.exports;
+      }
+
+      async function get(f, slot) {
+        const all = new Uint8Array(f.size), key = i => f.url + '?part=' + i, saves = [];
+        const raw = f.id === 'wasm' ? null : new Uint8Array(f.raw);
+        let got = 0, fed = 0, out = 0, saved = 0, stat = 2, open = false;
+        const partLen = i => Math.min(PART, f.size - i * PART);
+        const unpack = () => {
+          if (!br) return;
+          if (!open) { br.open(slot); open = true; }
+          while (fed < got && stat > 1) {
+            const n = Math.min(65536, got - fed);
+            new Uint8Array(br.memory.buffer, br.inp(), n).set(all.subarray(fed, fed + n));
+            fed += n; br.feed(slot, n);
+            do {
+              const k = br.run(slot); stat = br.stat(slot);
+              if (!k) continue;
+              const piece = new Uint8Array(br.memory.buffer, br.outp(), k);
+              if (raw) { if (out + k <= f.raw) raw.set(piece, out); }
+              else { const c = piece.slice(); post({ type: 'wasm', chunk: c }, [c.buffer]); }
+              out += k;
+            } while (stat === 3);
+          }
+        };
+        const take = (v, old) => {
+          all.set(v, got); got += v.length;
+          post({ type: 'bytes', n: v.length, old: !!old });
+          if (old) saved = got / PART | 0;
+          else while (cache && saved * PART < f.size && got >= saved * PART + partLen(saved)) {
+            const i = saved++;
+            saves.push(cache.put(key(i), new Response(all.slice(i * PART, i * PART + partLen(i)))).catch(() => {}));
+          }
+          unpack();
+        };
+        waiting.push(unpack);
+        // what an earlier visit left behind
+        for (let i = 0; cache && got < f.size; i++) {
+          const r = await cache.match(key(i)).catch(() => null);
+          const b = r && new Uint8Array(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
+          if (!b || b.length !== partLen(i)) break;
+          take(b, true);
+        }
+        if (!await net(f.url, f.size, () => got, take)) return new Promise(() => {});
+        await ready; unpack();
+        let good = stat === 1 && out === f.raw;
+        if (good && self.crypto && crypto.subtle) {
+          const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))].map(x => x.toString(16).padStart(2, '0')).join('');
+          good = h === f.sha;
+        }
+        if (!good) {
+          await Promise.all(saves);
+          for (let i = 0; cache && i * PART < f.size; i++) await cache.delete(key(i)).catch(() => {});
+          throw new Error('damaged: ' + f.id);
+        }
+        br.close(slot);
+        if (raw) post({ type: 'file', id: f.id, buf: raw }, [raw.buffer]); else post({ type: 'file', id: f.id });
+        await Promise.all(saves);
+      }
+
+      const waiting = [];
+      let ready;
+      self.onmessage = async e => {
+        const { files, decoder: decUrl } = e.data;
+        try {
+          try { cache = await caches.open(CACHE); } catch (x) { cache = null; } // private window: works, only without keeping
+          ready = decoder(decUrl).then(x => { br = x; waiting.forEach(f => f()); });
+          await Promise.all([ready, ...files.map(get)]);
+        } catch (x) { post({ type: 'fail', msg: String(x && x.message || x) }); return; }
+        // clean up: files of older versions, also the ones Unity kept
+        try {
+          if (cache) {
+            const keep = new Set([decUrl, ...files.map(f => f.url)].map(u => u.split('?')[0]));
+            for (const q of await cache.keys()) if (!keep.has(q.url.split('?')[0])) await cache.delete(q);
+            const u = 'UnityCache_Henri_Straatduel';
+            if (await caches.has(u)) { const c = await caches.open(u); for (const q of await c.keys()) if (/\/Build\/[^/]*\.data/.test(q.url)) await c.delete(q); }
+          }
+        } catch (x) { }
+        post({ type: 'end' });
+      };
+    }
+
+    const config = {
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: 'Henri', productName: 'Straatduel', productVersion: '1.0',
+      devicePixelRatio: 1, // render at normal pixels (high-DPI screens would otherwise cost 2x-4x)
+    };
+
+    function problem(text) {
+      done = true; clearInterval(dotTimer);
+      const b = document.createElement('button'); b.id = 'again'; b.textContent = 'OPNIEUW PROBEREN'; b.onclick = () => location.reload();
+      $('#status').textContent = 'LADEN MISLUKT'; $('#pct').replaceWith(b);
+      clearInterval(tipTimer); tip.textContent = String(text).slice(0, 160);
+    }
+
+    async function playing(inst) {
+      // the lobby finishes its heavy work behind this page (at most 10 s, then it opens anyway)
+      for (let i = 0; i < 100 && !window.sdLobbyReady; i++) await new Promise(r => setTimeout(r, 100));
+      done = true;
+      setProg(100); clearInterval(dotTimer); $('#status').textContent = 'KLAAR';
+      const l = $('#loader'); l.classList.add('gone'); clearInterval(tipTimer);
+      setTimeout(() => l.remove(), 700); canvas.focus();
+      // Ctrl+V: hand the pasted text (join code) to the game
+      document.addEventListener('paste', e => {
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        if (t) inst.SendMessage('Net', 'OnWebPaste', t);
+      });
+    }
+
+    const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script')); }; document.body.appendChild(s); });
+
+    // Unity's own way (one try per file, unpacks in slow JavaScript): only a safety net
+    async function plain() {
+      const v = '?v=' + STAMP;
+      for (let t = 0; ; t++) {
+        try { await addScript('Build/BuildWeb.loader.js' + v + (t ? '&t=' + t : '')); break; }
+        catch { phase = 'WACHTEN OP INTERNET'; await sleep(Math.min(8000, 1000 * (t + 1))); }
+      }
+      phase = 'LADEN';
+      playing(await createUnityInstance(canvas, { ...config,
+        dataUrl: 'Build/BuildWeb.data.unityweb' + v, frameworkUrl: 'Build/BuildWeb.framework.js.unityweb' + v, codeUrl: 'Build/BuildWeb.wasm.unityweb' + v,
+      }, p => { setProg(Math.min(100, p * 100)); phase = p < 0.9 ? 'LADEN' : 'OPSTARTEN'; }));
+    }
+
+    function toPlain(why) {
+      console.warn('[start] ' + why + ': using the plain files');
+      if (mem.get('sd_plain') || !mem.set('sd_plain', '1')) return problem(why);
+      location.reload();
+    }
+
+    // the site was updated while this page came from a cache: get the new page
+    let renewing = false;
+    async function renew() {
+      if (renewing) return; renewing = true;
+      const n = +mem.get('sd_renew') || 0;
+      if (n >= 5) return toPlain('files not found');
+      if (!mem.set('sd_renew', n + 1)) return problem('Er staat een nieuwe versie klaar.');
+      phase = 'NIEUWE VERSIE OPHALEN';
+      await sleep(500 + n * 4000);
+      try { await fetch(location.href, { cache: 'reload' }); } catch { }
+      location.reload();
+    }
+
+    async function packed() {
+      const total = PACK.files.reduce((a, f) => a + f.size, 0), mb = b => (b / 1048576).toFixed(1).replace('.', ',');
+      let have = 0, fromNet = false, online = true;
+      const url = u => new URL(u, document.baseURI).href, blobs = [];
+      const blob = (parts, type) => { const u = URL.createObjectURL(new Blob(parts, { type })); blobs.push(u); return u; };
+      const wait = {}, files = {};
+      for (const f of PACK.files) files[f.id] = new Promise(r => { wait[f.id] = r; });
+      let ctl; const stream = new ReadableStream({ start(c) { ctl = c; } });
+      const mod = WebAssembly.compileStreaming(new Response(stream, { headers: { 'Content-Type': 'application/wasm' } }));
+      let broken; const failed = new Promise((_, no) => { broken = no; });
+      failed.catch(() => {}); mod.catch(broken);
+
+      const src = URL.createObjectURL(new Blob(['(' + dlWorker + ')()'], { type: 'text/javascript' }));
+      const w = new Worker(src);
+      w.onerror = e => broken(new Error('worker ' + (e.message || '')));
+      const label = () => { phase = !online ? 'WACHTEN OP INTERNET' : have >= total ? 'OPSTARTEN' : fromNet ? 'LADEN  ' + mb(have) + ' VAN ' + mb(total) + ' MB' : 'LADEN'; };
+      w.onmessage = ({ data: m }) => {
+        if (m.type === 'bytes') { have += m.n; if (!m.old) { fromNet = true; online = true; } setProg(have / total * 88); label(); }
+        else if (m.type === 'wasm') { try { ctl.enqueue(m.chunk); } catch { } }
+        else if (m.type === 'file') { if (m.id === 'wasm') try { ctl.close(); } catch { } wait[m.id](m.buf); }
+        else if (m.type === 'net') { online = m.ok; label(); showPhase(); }
+        else if (m.type === 'gone') renew();
+        else if (m.type === 'fail') broken(new Error(m.msg));
+        else if (m.type === 'end') { w.terminate(); URL.revokeObjectURL(src); }
+      };
+      w.postMessage({ decoder: url(PACK.decoder), files: PACK.files.map(f => ({ ...f, url: url(f.url) })) });
+
+      const js = 'application/javascript';
+      const start = async () => {
+        await addScript(blob([await files.loader], js));
+        const frameworkUrl = blob([await files.framework], js), dataUrl = blob([await files.data], 'application/octet-stream');
+        // from here the page is busy now and then: let the bar creep on
+        const creep = setInterval(() => { if (have >= total) setProg(shown + (99 - shown) * 0.06); if (done) clearInterval(creep); }, 300);
+        return createUnityInstance(canvas, { ...config, dataUrl, frameworkUrl,
+          codeUrl: blob([new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])], 'application/octet-stream'), // not used: instantiateWasm below
+          instantiateWasm: (imports, ok) => {
+            Promise.all([mod, files.wasm]).then(async ([m]) => ok(await WebAssembly.instantiate(m, imports), m)).catch(broken);
+            return {};
+          },
+        }, () => {});
+      };
+      const inst = await Promise.race([start(), failed]);
+      blobs.forEach(u => URL.revokeObjectURL(u));
+      mem.set('sd_renew', 0);
+      playing(inst);
+    }
+
+    const canPack = PACK && !mem.get('sd_plain') && window.Worker && window.ReadableStream && window.WebAssembly && WebAssembly.compileStreaming;
+    const unsupported = e => /not support|WebGL|WebAssembly 2023/i.test(String(e && e.message || e)) && !/CompileError|LinkError/.test(String(e));
+    (canPack ? packed() : plain()).catch(e => {
+      if (done) return;
+      // a damaged file was thrown away already: get only that one again
+      if (canPack && /damaged/.test(e && e.message) && !mem.get('sd_again') && mem.set('sd_again', '1')) return location.reload();
+      if (canPack && !unsupported(e)) toPlain(e && e.message || e); else problem(e && e.message || e);
+    });
+    canvas.addEventListener('click', () => canvas.focus());
+  </script>
+</body>
+</html>
