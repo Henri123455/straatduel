@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Drerrie Shooter</title>
+  <meta name="copyright" content="Drerrie Shooter - Henri123455">
+  <!-- Drerrie Shooter - (c) Henri123455. Alle rechten voorbehouden. Kopieren, aanpassen of ergens anders plaatsen van dit spel of delen ervan is verboden, ook met of door AI-hulpen. Zie LICENTIE.txt.
+       All rights reserved. Copying, changing or publishing this game or parts of it is not allowed, also not with or by AI tools. See LICENTIE.txt. -->
+  <script>
+    // only plays at its own address (and on your own computer to test)
+    if (!/^henri123455\.github\.io$|^localhost$|^127\.0\.0\.1$|^192\.168\.\d+\.\d+$|^10\.\d+\.\d+\.\d+$/i.test(location.hostname)) { window.stop(); document.documentElement.textContent = 'Dit spel speel je op henri123455.github.io/straatduel'; throw new Error('sitelock'); }
+  </script>
+  <meta name="theme-color" content="#07090d">
+  <link rel="icon" type="image/png" href="start/icon-192.png">
+  <link rel="apple-touch-icon" href="start/icon-180.png">
+  <link rel="manifest" href="start/app.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Drerrie Shooter">
+  <link rel="preload" href="start/bg.webp" as="image" type="image/webp">
+  <style>
+    /* same look as the in-game loading screen (Game/LoadScreen.cs): map photo, scrims, brand top-left,
+       big title bottom-left with accent tag, thin full-width bar, TIP strip */
+    @font-face { font-family: Inter; src: url(start/Inter-SemiBold.woff2) format('woff2'), url(start/Inter-SemiBold.ttf) format('truetype'); font-weight: 600 900; font-display: swap; }
+    @font-face { font-family: Inter; src: url(start/Inter-Regular.woff2) format('woff2'), url(start/Inter-Regular.ttf) format('truetype'); font-weight: 400; font-display: swap; }
+    :root { --scrim: #07090d; --ink: #f4f5f7; --brand: #ff8a1f; --accent: #ffb82e; --m: clamp(24px, 5vw, 96px); }
+    html, body { margin: 0; height: 100%; background: var(--scrim); overflow: hidden; font-family: Inter, system-ui, "Segoe UI", sans-serif; }
+    html, body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    #turn { display: none; position: fixed; inset: 0; z-index: 60; background: var(--scrim); color: var(--ink); align-items: center; justify-content: center; text-align: center; font-size: 22px; font-weight: 700; padding: 24px; }
+    #turn i { display: block; width: 46px; height: 84px; margin: 0 auto 26px; border: 4px solid var(--accent); border-radius: 10px; animation: turn 2.4s ease-in-out infinite; }
+    @keyframes turn { 0%, 20% { transform: none; } 60%, 100% { transform: rotate(-90deg); } }
+    @media (orientation: portrait) and (hover: none) and (pointer: coarse) { #turn { display: flex; } }
+    #unity-canvas { touch-action: none; width: 100%; height: 100%; display: block; background: var(--scrim); }
+
+    /* iPhone in the browser: exactly the part of the page that is not under the bars of Safari (see fit() below) */
+    html.ios #unity-canvas { position: fixed; left: 0; top: var(--vt, 0px); width: 100%; height: var(--vh, 100%); }
+    html.ios #loader, html.ios #turn, html.ios #app { top: var(--vt, 0px); bottom: auto; height: var(--vh, 100%); }
+
+    /* "put it on your home screen": same panel as in the lobby */
+    #app { display: none; position: fixed; inset: 0; z-index: 70; align-items: center; justify-content: center; background: rgba(7,9,13,.72); color: var(--ink); }
+    #app.on { display: flex; }
+    #app .card { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100% - 16px); overflow: auto; padding: 24px; background: #4b5365; }
+    #app h2 { margin: 0 0 6px; padding-left: 12px; border-left: 4px solid #ffdb4d; font-size: 22px; font-weight: 700; line-height: 1.2; }
+    #app p { margin: 0 0 16px; font-size: 15px; color: #c0c7d2; }
+    #app ol { list-style: none; margin: 0 0 18px; padding: 0; }
+    #app li { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px; background: #5e677a; font-size: 16px; line-height: 1.3; }
+    #app li svg { flex: none; width: 26px; height: 26px; }
+    #app .btns { display: flex; gap: 12px; }
+    #app button { font: 600 16px Inter, system-ui, sans-serif; height: 48px; padding: 0 22px; border: 0; background: #191d27; color: var(--ink); }
+    #app button.main { background: #ffdb4d; color: #14161b; }
+    @media (max-height: 420px) { #app .card { width: min(720px, calc(100% - 32px)); padding: 14px 20px; } #app p { margin-bottom: 8px; } #app ol { display: flex; gap: 8px; margin-bottom: 12px; } #app li { flex: 1; margin-top: 0; font-size: 14px; } #app button { height: 42px; } }
+
+    #loader { position: fixed; inset: 0; z-index: 5; color: var(--ink); background: var(--scrim); overflow: hidden; transition: opacity .6s ease; }
+    #loader.gone { opacity: 0; pointer-events: none; }
+    /* map photo with a slow push-in */
+    #photo { position: absolute; inset: -2%; background: url(start/bg.webp) center / cover no-repeat; opacity: 0;
+      transform: scale(1.03); animation: push 22s cubic-bezier(.25,.1,.25,1) forwards; transition: opacity 1.1s ease; }
+    #photo.on { opacity: 1; }
+    @keyframes push { to { transform: scale(1.11) translate(-0.6%, 0.4%); } }
+    /* scrims: bottom for the text, left for the title, light top; plus a soft vignette */
+    .scrim { position: absolute; inset: 0; pointer-events: none; }
+    #s1 { background: linear-gradient(to bottom, transparent 38%, rgba(7,9,13,.55) 62%, rgba(7,9,13,.94) 100%); }
+    #s2 { display: none; }
+    #s3 { background: linear-gradient(to bottom, rgba(7,9,13,.62), transparent 180px); }
+    #s4 { background: radial-gradient(120% 90% at 50% 45%, rgba(7,9,13,.35), transparent 45%, rgba(0,0,0,.6) 100%); }
+    /* light film grain so the photo doesn't look flat when scaled up */
+    #grain { position: absolute; inset: -50%; opacity: .06; pointer-events: none; animation: grain 1s steps(4) infinite;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+    @keyframes grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -2%); } }
+
+    .in { opacity: 0; transform: translateY(14px); animation: rise .8s cubic-bezier(.2,.7,.2,1) forwards; }
+    @keyframes rise { to { opacity: 1; transform: none; } }
+
+    /* big centred logo */
+    #logo { position: absolute; left: 0; right: 0; top: 0; bottom: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; user-select: none; padding: 0 var(--m); }
+    #logo .d { font-size: clamp(64px, 13vw, 200px); font-weight: 800; line-height: .92; letter-spacing: -.01em; color: var(--brand);
+      text-shadow: 0 4px 0 #7a3a06, 0 10px 50px rgba(0,0,0,.55), 0 0 60px rgba(255,138,31,.25); }
+    #logo .s { margin-top: clamp(8px, 1.4vw, 18px); font-size: clamp(22px, 3.6vw, 54px); font-weight: 800; letter-spacing: .5em; padding-left: .5em;
+      color: var(--ink); text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+    #logo .line { width: clamp(80px, 12vw, 180px); height: 4px; margin-top: clamp(12px, 1.8vw, 22px); background: var(--accent); box-shadow: 0 0 16px rgba(255,184,46,.6); }
+    #prog { position: absolute; left: var(--m); right: var(--m); bottom: 150px; }
+    #bar { position: relative; height: 4px; background: rgba(255,255,255,.16); }
+    #fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--ink); transition: width .3s ease; overflow: hidden; }
+    #fill::before { content: ""; position: absolute; top: 0; bottom: 0; width: 40px; background: rgba(255,255,255,.55);
+      animation: sweep 2.3s linear infinite; }
+    @keyframes sweep { from { left: -40px; } to { left: 100%; } }
+    #head { position: absolute; top: -3px; width: 3px; height: 10px; background: var(--accent); left: 0; transition: left .3s ease;
+      box-shadow: 0 0 12px var(--accent); }
+    #row { display: flex; justify-content: space-between; margin-top: 12px; font-size: 17px; font-weight: 600; color: rgba(244,245,247,.62); letter-spacing: .02em; }
+    #pct, #status { font-variant-numeric: tabular-nums; }
+    #again { font: inherit; color: var(--scrim); background: var(--accent); border: 0; padding: 4px 14px; cursor: pointer; }
+
+    #tipbar { position: absolute; left: var(--m); right: var(--m); bottom: 48px; height: 48px; display: flex; align-items: center; gap: 18px; }
+    #tipbar .t { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: 1px; }
+    #tipbar .sep { width: 1px; height: 20px; background: rgba(255,255,255,.28); }
+    #tip { font-size: 20px; font-weight: 400; color: rgba(244,245,247,.9); transition: opacity .3s, transform .3s; }
+    #mark { position: absolute; right: var(--m); bottom: 18px; font-size: 12px; color: rgba(244,245,247,.4); }
+    #tip.hide { opacity: 0; transform: translateY(6px); }
+    kbd { display: inline-block; min-width: 14px; padding: 1px 8px; margin: 0 1px; border-radius: 5px; font: 700 15px Inter, system-ui, sans-serif;
+      color: #fff; background: rgba(255,255,255,.12); box-shadow: inset 0 -2px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.2); vertical-align: 1px; }
+
+    @media (max-width: 700px) { #tip { font-size: 16px; } #row { font-size: 14px; } #prog { bottom: 130px; } }
+    @media (max-height: 560px) { #prog { bottom: 110px; } #tipbar { bottom: 30px; } }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="turn"><div><i></i>Draai je telefoon</div></div>
+  <div id="app"><div class="card">
+    <h2>SPEEL SCHERMVULLEND</h2>
+    <p id="app-why">Zet het spel op je beginscherm. Dan start het als app, zonder balken.</p>
+    <ol id="app-steps">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffdb4d" stroke-width="2"><path d="M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2"/></svg><span>Tik op Deel. Niet te zien? Tik eerst op de drie puntjes.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffdb4d" stroke-width="2"><path d="M4 4h16v16H4zM12 8v8M8 12h8"/></svg><span>Kies Zet op beginscherm.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffdb4d" stroke-width="2"><path d="M7 4l12 8-12 8z"/></svg><span>Open het spel met het nieuwe icoon. Je voortgang gaat mee.</span></li>
+    </ol>
+    <div class="btns"><button class="main" id="app-add" hidden>Installeren</button><button id="app-no">Verder in browser</button></div>
+  </div></div>
+  <div id="loader">
+    <div id="photo"></div>
+    <div class="scrim" id="s1"></div><div class="scrim" id="s2"></div><div class="scrim" id="s3"></div><div class="scrim" id="s4"></div>
+    <div id="grain"></div>
+    <div id="logo"><div class="d in">DRERRIE</div><div class="s in" style="animation-delay:.15s">SHOOTER</div><div class="line in" style="animation-delay:.3s"></div></div>
+    <div id="prog" class="in" style="animation-delay:.35s">
+      <div id="bar"><div id="fill"></div><div id="head"></div></div>
+      <div id="row"><span id="status">LADEN</span><span id="pct">0%</span></div>
+    </div>
+    <div id="mark">&copy; Drerrie Shooter, Henri123455</div>
+    <div id="tipbar" class="in" style="animation-delay:.45s"><span class="t">TIP</span><span class="sep"></span><span id="tip"></span></div>
+  </div>
+  <script>
+    // The browser sometimes refuses to lock the mouse (clicking right after Esc, window not in front). Harmless: the next click
+    // works again. Without this Unity shows an alert as if the game crashed. Must stay above the game loader.
+    addEventListener('unhandledrejection', e => {
+      const r = e.reason || {}, t = (r.name || '') + ' ' + (r.message || r);
+      if (/pointer ?lock|exited the lock|WrongDocumentError/i.test(t)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
+    // Browser shortcuts while playing (Ctrl = crouch, so Ctrl+D made a bookmark, Ctrl+S saved the page, Ctrl+wheel zoomed).
+    // The game still gets the key. Copy, paste and refresh keep working in the lobby.
+    const inGame = () => !!document.pointerLockElement;
+    addEventListener('keydown', e => {
+      const k = e.code, mod = e.ctrlKey || e.metaKey;
+      if (inGame() ? (mod || e.altKey || /^(Tab|F1|F3|F6|F7|F10|Slash|Quote|AltLeft|AltRight)$/.test(k)) : (mod && /^Key[DSEGQ]$/.test(k))) e.preventDefault();
+    }, true);
+    addEventListener('keyup', e => { if (inGame() && e.key === 'Alt') e.preventDefault(); }, true);
+    addEventListener('wheel', e => { if (inGame() && e.ctrlKey) e.preventDefault(); }, { capture: true, passive: false });
+    // Ctrl+W can't be switched off by a page: at least ask first, only in the middle of a match
+    if (window === top) addEventListener('beforeunload', e => { if (inGame()) { e.preventDefault(); e.returnValue = ''; } });
+  </script>
+  <script>
+    // ---------- as an app on the home screen ----------
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const asApp = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches && !document.fullscreenElement;
+    // Safari lays its bars over the page: use only the part you can see. Not while typing (the keyboard would squeeze the game).
+    if (ios) {
+      document.documentElement.classList.add('ios');
+      const vv = window.visualViewport, root = document.documentElement.style;
+      const fit = () => {
+        if (!vv || vv.scale > 1.01 || /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName)) return;
+        if (window.scrollY) scrollTo(0, 0);
+        root.setProperty('--vh', Math.round(vv.height) + 'px'); root.setProperty('--vt', Math.max(0, Math.round(vv.offsetTop)) + 'px');
+      };
+      if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+      addEventListener('orientationchange', () => { setTimeout(fit, 300); setTimeout(fit, 1000); }); addEventListener('focusout', () => setTimeout(fit, 300)); fit();
+    }
+    // An app on the iPhone home screen has its own storage and would start with nothing. Only cookies are copied (iOS 17.2 and newer),
+    // so the save travels in a cookie of a day. It is used once, and only when the app has no save of its own.
+    const packText = async (s, back) => {
+      const st = back ? new DecompressionStream('gzip') : new CompressionStream('gzip');
+      const src = back ? Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) : new TextEncoder().encode(s);
+      const out = new Uint8Array(await new Response(new Blob([src]).stream().pipeThrough(st)).arrayBuffer());
+      return back ? new TextDecoder().decode(out) : btoa(String.fromCharCode(...out)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    };
+    const crumb = (v, age) => { document.cookie = 'sd_mee=' + v + '; path=' + location.pathname.replace(/[^/]*$/, '') + '; max-age=' + age + '; SameSite=Strict' + (location.protocol === 'https:' ? '; Secure' : ''); };
+    async function saveAlong() {
+      try { const s = localStorage.getItem('drerrie_save'); if (!s) return; const t = await packText(s); if (t.length < 3800) crumb(t, 86400); } catch { }
+    }
+    async function takeAlong() {
+      try {
+        const m = /(?:^|; )sd_mee=([^;]+)/.exec(document.cookie); if (!m) return;
+        crumb('', 0); if (localStorage.getItem('drerrie_save')) return;
+        const s = await packText(m[1], true); if (/^n\|\d+\nk\|/.test(s)) localStorage.setItem('drerrie_save', s);
+      } catch { }
+    }
+    const canvas = document.querySelector('#unity-canvas');
+    const phone = matchMedia('(hover: none) and (pointer: coarse)').matches && navigator.maxTouchPoints > 0;
+    // phone: the first tap in the game makes it full screen (iPhones do not have that)
+    if (phone) canvas.addEventListener('touchend', () => { const d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) d.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {}); }, { once: true });
+    const $ = s => document.querySelector(s);
+    // the panel: on an iPhone every visit (no full screen there otherwise), on Android once a week and only when the browser can install it
+    const card = on => $('#app').classList.toggle('on', on);
+    $('#app-no').onclick = () => { card(false); try { localStorage.setItem('sd_app_no', Date.now()); } catch { } };
+    if (phone && !asApp && window === top) {
+      if (ios) { card(true); saveAlong(); document.addEventListener('visibilitychange', () => { if (document.hidden) saveAlong(); }); }
+      else addEventListener('beforeinstallprompt', e => {
+        e.preventDefault(); let no = 0; try { no = +localStorage.getItem('sd_app_no') || 0; } catch { }
+        if (Date.now() - no < 7 * 864e5) return;
+        $('#app-steps').remove(); $('#app-add').hidden = false; $('#app-add').onclick = () => { card(false); e.prompt(); };
+        if (!done) card(true);
+      }, { once: true });
+    }
+    // photo fades in once it's there (no white flash, no half-loaded picture)
+    const img = new Image(); img.onload = () => $('#photo').classList.add('on'); img.src = 'start/bg.webp';
+    const tips = [
+      'Pak je mes met <kbd>V</kbd> en sluip dichtbij. Eén steek doet 50 schade.',
+      'Drink een mini met <kbd>Q</kbd> voor +25 schild.',
+      'Houd <kbd>B</kbd> ingedrukt voor je danswiel.',
+      'Trap een deur in met <kbd>F</kbd>. Dat maakt wel lawaai!',
+      'Spring met <kbd>Spatie</kbd> door een open raam om iemand te verrassen.',
+      'Speel met vrienden: deel je partycode in de lobby.',
+      'Elke maandag staan er nieuwe items in de winkel.',
+      'Hapert het? Kies Snel of Super snel bij Instellingen.',
+      'Hoe beter je speelt in Ranked, hoe sneller je stijgt.',
+    ];
+    if (phone) for (let i = tips.length - 1; i >= 0; i--) if (/<kbd>/.test(tips[i])) tips.splice(i, 1);
+    let ti = Math.floor(Math.random() * tips.length);
+    const tip = $('#tip'); tip.innerHTML = tips[ti];
+    const tipTimer = setInterval(() => { tip.classList.add('hide'); setTimeout(() => { tip.innerHTML = tips[++ti % tips.length]; tip.classList.remove('hide'); }, 300); }, 5000);
+    let dots = 0, phase = 'LADEN', done = false, halt = false;
+    const showPhase = () => { $('#status').textContent = phase + (halt ? '' : '.'.repeat(dots)); };
+    const dotTimer = setInterval(() => { dots = (dots + 1) % 4; showPhase(); }, 330);
+    let shown = 0;
+    const setProg = v => { if (v < shown) return; shown = v; $('#fill').style.width = v + '%'; $('#head').style.left = 'calc(' + v + '% - 3px)'; $('#pct').textContent = Math.round(v) + '%'; };
+    const mem = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); return true; } catch { return false; } } };
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    // ---------- getting the game ----------
+    // PACK (filled in by Tools/web-pack.js) = brotli files with the hash of their contents in the name. A worker downloads them
+    // (goes on where it stopped when the wifi drops), unpacks them, and keeps them per MB in the browser: also after closing the
+    // page halfway nothing is downloaded twice, and the next visit downloads nothing. The wasm is compiled while it comes in.
+    // No PACK, or trouble with it: Unity's own files (?v= stamp keeps them a matching set).
+    const STAMP = '20261230150529';
+    const PACK = {"decoder":"start/br.wasm?h=3c797ebcc594","files":[{"id":"loader","url":"Build/sd-loader-c06cb59f3257.unityweb","size":15127,"raw":49204,"sha":"c06cb59f3257bff014998d729568e4a05c7e35f2b6fc47100e544735aaf11e26"},{"id":"framework","url":"Build/sd-framework-347ebdf0e9f4.unityweb","size":72064,"raw":352578,"sha":"347ebdf0e9f464494e71b8269b7a5fc879d0fe4e906482e216b96dede71563bb"},{"id":"data","url":"Build/sd-data-15b6686fe755.unityweb","size":4277888,"raw":12344633,"sha":"15b6686fe7559ac51cb362ff59d0e5169424b843cf4afde9ffcba82add8683e8"},{"id":"wasm","url":"Build/sd-wasm-0f445a23644a.unityweb","size":8376692,"raw":40933977,"sha":"0f445a23644ae916496ca6a3eebc38f4b47ac6cc9394e88f8cf321ef13d45884"}]};
+
+    // runs in a worker (no access to the variables of this page)
+    function dlWorker() {
+      const PART = 1 << 20, CACHE = 'drerrie-game';
+      let br = null, cache = null;
+      const post = (m, t) => self.postMessage(m, t || []);
+      let wake = () => {};
+      self.addEventListener('online', () => wake());
+      const pause = ms => new Promise(r => { const t = setTimeout(r, ms); const w = wake; wake = () => { clearTimeout(t); r(); w(); }; });
+
+      // reads url from byte `from` until `size` bytes are there; keeps trying. take(bytes) gets every piece.
+      async function net(url, size, have, take) {
+        let tries = 0;
+        while (have() < size) {
+          const ac = new AbortController(), from = have();
+          let timer;
+          const alive = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(), 20000); };
+          try {
+            alive();
+            const r = await fetch(url, { cache: cache ? 'no-store' : 'default', signal: ac.signal, headers: from ? { Range: 'bytes=' + from + '-' } : {} });
+            if (r.status === 404 || r.status === 410) { post({ type: 'gone' }); return false; }
+            // a login page of the school wifi also answers "200 OK": that is not our file
+            if (!r.ok || /text\/html/i.test(r.headers.get('Content-Type') || '')) throw new Error('status ' + r.status);
+            let skip = r.status === 206 ? 0 : from; // the server ignored the range: skip what we have
+            if (r.status === 206) { const m = /bytes (\d+)-/.exec(r.headers.get('Content-Range') || ''); if (m && +m[1] !== from) throw new Error('range'); }
+            const rd = r.body.getReader();
+            while (have() < size) {
+              alive();
+              const { done, value } = await rd.read();
+              if (done) break;
+              let v = value;
+              if (skip) { const k = Math.min(skip, v.length); skip -= k; v = v.subarray(k); }
+              if (!v.length) continue;
+              if (tries) { tries = 0; post({ type: 'net', ok: true }); }
+              take(v.subarray(0, Math.min(v.length, size - have())));
+            }
+          } catch (e) { }
+          clearTimeout(timer); ac.abort();
+          if (have() < size) { tries++; if (tries > 1) post({ type: 'net', ok: false }); await pause(Math.min(8000, 400 * 2 ** tries)); }
+        }
+        return true;
+      }
+
+      async function decoder(url) {
+        let r = cache && await cache.match(url).catch(() => null), b;
+        if (r) b = await r.arrayBuffer();
+        for (let t = 0, bad = 0; !b; t++) {
+          let whole = false;
+          try {
+            r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+            if (r.status === 404) { post({ type: 'gone' }); return new Promise(() => {}); }
+            if (!r.ok || /text\/html/i.test(r.headers.get('Content-Type') || '')) throw 0;
+            b = await r.arrayBuffer(); whole = true;
+            await WebAssembly.compile(b); // whole and unharmed?
+            if (cache) cache.put(url, new Response(b.slice(0))).catch(() => {});
+          } catch (e) { b = null; if (whole && ++bad > 3) throw new Error('decoder'); await pause(Math.min(8000, 400 * 2 ** t)); }
+        }
+        return (await WebAssembly.instantiate(b)).instance.exports;
+      }
+
+      async function get(f, slot) {
+        const all = new Uint8Array(f.size), key = i => f.url + '?part=' + i, saves = [];
+        const raw = f.id === 'wasm' ? null : new Uint8Array(f.raw);
+        let got = 0, fed = 0, out = 0, saved = 0, stat = 2, open = false;
+        const partLen = i => Math.min(PART, f.size - i * PART);
+        const unpack = () => {
+          if (!br) return;
+          if (!open) { br.open(slot); open = true; }
+          while (fed < got && stat > 1) {
+            const n = Math.min(65536, got - fed);
+            new Uint8Array(br.memory.buffer, br.inp(), n).set(all.subarray(fed, fed + n));
+            fed += n; br.feed(slot, n);
+            do {
+              const k = br.run(slot); stat = br.stat(slot);
+              if (!k) continue;
+              const piece = new Uint8Array(br.memory.buffer, br.outp(), k);
+              if (raw) { if (out + k <= f.raw) raw.set(piece, out); }
+              else { const c = piece.slice(); post({ type: 'wasm', chunk: c }, [c.buffer]); }
+              out += k;
+            } while (stat === 3);
+          }
+        };
+        const take = (v, old) => {
+          all.set(v, got); got += v.length;
+          post({ type: 'bytes', n: v.length, old: !!old });
+          if (old) saved = got / PART | 0;
+          else while (cache && saved * PART < f.size && got >= saved * PART + partLen(saved)) {
+            const i = saved++;
+            saves.push(cache.put(key(i), new Response(all.slice(i * PART, i * PART + partLen(i)))).catch(() => {}));
+          }
+          unpack();
+        };
+        waiting.push(unpack);
+        // what an earlier visit left behind
+        for (let i = 0; cache && got < f.size; i++) {
+          const r = await cache.match(key(i)).catch(() => null);
+          const b = r && new Uint8Array(await r.arrayBuffer().catch(() => new ArrayBuffer(0)));
+          if (!b || b.length !== partLen(i)) break;
+          take(b, true);
+        }
+        if (!await net(f.url, f.size, () => got, take)) return new Promise(() => {});
+        await ready; unpack();
+        let good = stat === 1 && out === f.raw;
+        if (good && self.crypto && crypto.subtle) {
+          const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))].map(x => x.toString(16).padStart(2, '0')).join('');
+          good = h === f.sha;
+        }
+        if (!good) {
+          await Promise.all(saves);
+          for (let i = 0; cache && i * PART < f.size; i++) await cache.delete(key(i)).catch(() => {});
+          throw new Error('damaged: ' + f.id);
+        }
+        br.close(slot);
+        if (raw) post({ type: 'file', id: f.id, buf: raw }, [raw.buffer]); else post({ type: 'file', id: f.id });
+        await Promise.all(saves);
+      }
+
+      const waiting = [];
+      let ready;
+      self.onmessage = async e => {
+        const { files, decoder: decUrl } = e.data;
+        try {
+          try { cache = await caches.open(CACHE); } catch (x) { cache = null; } // private window: works, only without keeping
+          ready = decoder(decUrl).then(x => { br = x; waiting.forEach(f => f()); });
+          await Promise.all([ready, ...files.map(get)]);
+        } catch (x) { post({ type: 'fail', msg: String(x && x.message || x) }); return; }
+        // clean up: files of older versions, also the ones Unity kept
+        try {
+          if (cache) {
+            const keep = new Set([decUrl, ...files.map(f => f.url)].map(u => u.split('?')[0]));
+            for (const q of await cache.keys()) if (!keep.has(q.url.split('?')[0])) await cache.delete(q);
+            const u = 'UnityCache_Henri_Straatduel';
+            if (await caches.has(u)) { const c = await caches.open(u); for (const q of await c.keys()) if (/\/Build\/[^/]*\.data/.test(q.url)) await c.delete(q); }
+          }
+        } catch (x) { }
+        post({ type: 'end' });
+      };
+    }
+
+    const config = {
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: 'Henri', productName: 'Straatduel', productVersion: '1.0',
+      devicePixelRatio: phone ? Math.min(window.devicePixelRatio || 1, 2) : 1, // render at normal pixels (high-DPI screens would otherwise cost 2x-4x)
+      // the game itself stopped: start it again (everything is saved) instead of a box full of code. Twice within 2 minutes: show the message after all
+      errorHandler: msg => {
+        if (!/OOM|out of memory|abort\(|RuntimeError|memory access|table index/i.test(msg)) return false;
+        const last = +mem.get('sd_crash') || 0;
+        try { const m = game && game.GetMetricsInfo(); localStorage.setItem('sd_crash_info', JSON.stringify({ at: new Date().toISOString(), after: Math.round(performance.now() / 1000), used: m && m.usedWASMHeapSize, total: m && m.totalWASMHeapSize, msg: String(msg).slice(0, 1500) })); } catch { }
+        if (Date.now() - last < 120000 || !mem.set('sd_crash', Date.now())) return false;
+        location.reload();
+        return true;
+      },
+    };
+    let game = null;
+
+    function problem(text) {
+      done = true; clearInterval(dotTimer);
+      const b = document.createElement('button'); b.id = 'again'; b.textContent = 'OPNIEUW PROBEREN'; b.onclick = () => location.reload();
+      $('#status').textContent = 'LADEN MISLUKT'; $('#pct').replaceWith(b);
+      clearInterval(tipTimer); tip.textContent = String(text).slice(0, 160);
+    }
+
+    async function playing(inst) {
+      game = inst;
+      // the lobby finishes its heavy work behind this page (at most 10 s, then it opens anyway)
+      for (let i = 0; i < 100 && !window.sdLobbyReady; i++) await new Promise(r => setTimeout(r, 100));
+      done = true;
+      setProg(100); clearInterval(dotTimer); $('#status').textContent = 'KLAAR';
+      const l = $('#loader'); l.classList.add('gone'); clearInterval(tipTimer);
+      setTimeout(() => l.remove(), 700); canvas.focus();
+      // Ctrl+V: hand the pasted text (join code) to the game
+      document.addEventListener('paste', e => {
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        if (t) inst.SendMessage('Net', 'OnWebPaste', t);
+      });
+    }
+
+    const addScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('script')); }; document.body.appendChild(s); });
+
+    // Unity's own way (one try per file, unpacks in slow JavaScript): only a safety net
+    async function plain() {
+      const v = '?v=' + STAMP;
+      for (let t = 0; ; t++) {
+        try { await addScript('Build/BuildWeb.loader.js' + v + (t ? '&t=' + t : '')); break; }
+        catch { phase = 'WACHTEN OP INTERNET'; await sleep(Math.min(8000, 1000 * (t + 1))); }
+      }
+      phase = 'LADEN';
+      playing(await createUnityInstance(canvas, { ...config,
+        dataUrl: 'Build/BuildWeb.data.unityweb' + v, frameworkUrl: 'Build/BuildWeb.framework.js.unityweb' + v, codeUrl: 'Build/BuildWeb.wasm.unityweb' + v,
+      }, p => { setProg(Math.min(100, p * 100)); phase = p < 0.9 ? 'LADEN' : 'OPSTARTEN'; }));
+    }
+
+    function toPlain(why) {
+      console.warn('[start] ' + why + ': using the plain files');
+      if (mem.get('sd_plain') || !mem.set('sd_plain', '1')) return problem(why);
+      location.reload();
+    }
+
+    // the site was updated while this page came from a cache: get the new page
+    let renewing = false;
+    async function renew() {
+      if (renewing) return; renewing = true;
+      const n = +mem.get('sd_renew') || 0;
+      if (n >= 5) return toPlain('files not found');
+      if (!mem.set('sd_renew', n + 1)) return problem('Er staat een nieuwe versie klaar.');
+      phase = 'NIEUWE VERSIE OPHALEN';
+      await sleep(500 + n * 4000);
+      try { await fetch(location.href, { cache: 'reload' }); } catch { }
+      location.reload();
+    }
+
+    async function packed() {
+      const total = PACK.files.reduce((a, f) => a + f.size, 0), mb = b => (b / 1048576).toFixed(1).replace('.', ',');
+      let have = 0, fromNet = false, online = true;
+      const url = u => new URL(u, document.baseURI).href, blobs = [];
+      const blob = (parts, type) => { const u = URL.createObjectURL(new Blob(parts, { type })); blobs.push(u); return u; };
+      const wait = {}, files = {};
+      for (const f of PACK.files) files[f.id] = new Promise(r => { wait[f.id] = r; });
+      let ctl; const stream = new ReadableStream({ start(c) { ctl = c; } });
+      const mod = WebAssembly.compileStreaming(new Response(stream, { headers: { 'Content-Type': 'application/wasm' } }));
+      let broken; const failed = new Promise((_, no) => { broken = no; });
+      failed.catch(() => {}); mod.catch(broken);
+
+      const src = URL.createObjectURL(new Blob(['(' + dlWorker + ')()'], { type: 'text/javascript' }));
+      const w = new Worker(src);
+      w.onerror = e => broken(new Error('worker ' + (e.message || '')));
+      const label = () => { phase = !online ? 'WACHTEN OP INTERNET' : have >= total ? 'OPSTARTEN' : fromNet ? 'LADEN  ' + mb(have) + ' VAN ' + mb(total) + ' MB' : 'LADEN'; };
+      w.onmessage = ({ data: m }) => {
+        if (m.type === 'bytes') { have += m.n; if (!m.old) { fromNet = true; online = true; } setProg(have / total * 88); label(); }
+        else if (m.type === 'wasm') { try { ctl.enqueue(m.chunk); } catch { } }
+        else if (m.type === 'file') { if (m.id === 'wasm') try { ctl.close(); } catch { } wait[m.id](m.buf); }
+        else if (m.type === 'net') { online = m.ok; label(); showPhase(); }
+        else if (m.type === 'gone') renew();
+        else if (m.type === 'fail') broken(new Error(m.msg));
+        else if (m.type === 'end') { w.terminate(); URL.revokeObjectURL(src); }
+      };
+      w.postMessage({ decoder: url(PACK.decoder), files: PACK.files.map(f => ({ ...f, url: url(f.url) })) });
+
+      const js = 'application/javascript';
+      const start = async () => {
+        await addScript(blob([await files.loader], js));
+        const frameworkUrl = blob([await files.framework], js), dataUrl = blob([await files.data], 'application/octet-stream');
+        // from here the page is busy now and then: let the bar creep on
+        const creep = setInterval(() => { if (have >= total) setProg(shown + (99 - shown) * 0.06); if (done) clearInterval(creep); }, 300);
+        return createUnityInstance(canvas, { ...config, dataUrl, frameworkUrl,
+          codeUrl: blob([new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])], 'application/octet-stream'), // not used: instantiateWasm below
+          instantiateWasm: (imports, ok) => {
+            Promise.all([mod, files.wasm]).then(async ([m]) => ok(await WebAssembly.instantiate(m, imports), m)).catch(broken);
+            return {};
+          },
+        }, () => {});
+      };
+      const inst = await Promise.race([start(), failed]);
+      blobs.forEach(u => URL.revokeObjectURL(u));
+      mem.set('sd_renew', 0);
+      playing(inst);
+    }
+
+    // ---------- one account, one window ----------
+    // Two windows share one save, so only one may play. The browser itself keeps the lock and gives it back when a window closes or
+    // crashes. "Play here" takes it over: the other window reloads and then shows this question itself.
+    async function alone() {
+      if (!navigator.locks || (location.hostname === 'localhost' && /nolock/.test(location.search))) return;
+      const take = opt => new Promise(got => {
+        let mine = false;
+        navigator.locks.request('drerrie_play', opt, l => { mine = !!l; got(mine); return l ? new Promise(() => { }) : undefined; })
+          .catch(() => { if (mine) { mem.set('sd_taken', '1'); location.reload(); } else got(true); }); // (locks not allowed here: just play)
+      });
+      const taken = mem.get('sd_taken'); mem.set('sd_taken', '');
+      for (let i = 0; i < (taken ? 1 : 15); i++) { if (await take({ ifAvailable: true })) return; await sleep(100); } // after F5 the old page needs a moment
+      const pct = $('#pct'), b = document.createElement('button'); b.id = 'again'; b.textContent = 'HIER SPELEN';
+      halt = true; phase = 'JE SPEELT AL IN EEN ANDER VENSTER'; showPhase(); pct.replaceWith(b);
+      const say = setInterval(() => { tip.textContent = 'Je account kan maar in één venster tegelijk spelen. Kies je hier, dan stopt het andere venster.'; }, 100);
+      await new Promise(ok => { b.onclick = ok; });
+      clearInterval(say); b.replaceWith(pct); halt = false; phase = 'LADEN'; showPhase();
+      await take({ steal: true }); await sleep(700); // the other window saves and stops
+    }
+
+    const canPack = PACK && !mem.get('sd_plain') && window.Worker && window.ReadableStream && window.WebAssembly && WebAssembly.compileStreaming;
+    const unsupported = e => /not support|WebGL|WebAssembly 2023/i.test(String(e && e.message || e)) && !/CompileError|LinkError/.test(String(e));
+    (asApp && ios ? takeAlong() : Promise.resolve()).then(alone).then(() => canPack ? packed() : plain()).catch(e => {
+      if (done) return;
+      // a damaged file was thrown away already: get only that one again
+      if (canPack && /damaged/.test(e && e.message) && !mem.get('sd_again') && mem.set('sd_again', '1')) return location.reload();
+      if (canPack && !unsupported(e)) toPlain(e && e.message || e); else problem(e && e.message || e);
+    });
+    canvas.addEventListener('click', () => canvas.focus());
+  </script>
+</body>
+</html>

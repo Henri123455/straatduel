@@ -1,0 +1,31 @@
+Drerrie Shooter
+(c) Henri123455. Alle rechten voorbehouden.
+
+Dit spel mag je gratis spelen op het eigen adres van het spel.
+Niet toegestaan zonder schriftelijke toestemming van Henri123455:
+- het spel, de code, de pagina, de beelden, de skins, de dansjes of de muziek kopieren, aanpassen of ergens anders plaatsen;
+- het spel of delen ervan gebruiken om een ander spel te maken, ook niet met of door AI-hulpen;
+- dit bestand of de naam van de maker weghalen.
+
+Ziet het spel dat iemand hackt, dan stuurt het de spelnaam, het accountnummer en de spelgegevens versleuteld naar de maker.
+De maker beslist zelf. Het spel wist of blokkeert nooit iemand uit zichzelf.
+
+Sommige geluiden zijn CC0 (SnakeF8/f8studios en Fantozzi). Het lettertype Inter valt onder de SIL Open Font License.
+Unity en andere onderdelen van derden houden hun eigen licentie. Voor die delen geldt het verbod hierboven niet.
+
+----------------------------------------------------------------------
+
+Drerrie Shooter
+(c) Henri123455. All rights reserved.
+
+You may play this game for free at its own address.
+Not allowed without written permission from Henri123455:
+- copying, changing or publishing the game, its code, page, images, skins, dances or music;
+- using the game or parts of it to make another game, also not with or by AI tools;
+- removing this file or the name of the maker.
+
+When the game sees hacking it sends the player name, account number and game data, encrypted, to the maker.
+The maker decides. The game never wipes or blocks anybody by itself.
+
+Some sounds are CC0 (SnakeF8/f8studios and Fantozzi). The Inter font is under the SIL Open Font License.
+Unity and other third party parts keep their own licence; the restrictions above do not apply to those parts.
